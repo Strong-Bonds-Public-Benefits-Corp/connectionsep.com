@@ -431,3 +431,115 @@ var API_URL = 'https://ccep-public-api.onrender.com';
 
   rebuildValues();
 })();
+
+/* ============================================================
+   Homepage Heat Map preview (index.html):
+   - A read-only glance at the same live data as heat-map.html:
+     fixed to all check-ins, last 30 days, no lenses.
+   - Same API (GET /api/heat-map), same zip pins, same colors,
+     same suppression (grey = "not enough data yet").
+   - Deliberately calm: no dragging, no scroll-wheel zoom, so
+     the preview can never trap page scroll on mobile. Zoom
+     buttons still work, and tapping a circle still opens its
+     popup. The full interactive map lives on heat-map.html.
+   - This block is separate from the full-map block above on
+     purpose: the full page's controls wiring must not run here.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var mapEl = document.getElementById('heat-map-preview');
+
+  // Bail quietly — this block only runs on index.html
+  if (!mapEl) { return; }
+
+  var statsEl = document.getElementById('hm-preview-stats');
+
+  // Leaflet comes from CDN. If it failed to load (offline),
+  // say so plainly instead of showing a dead box.
+  if (typeof L === 'undefined') {
+    mapEl.innerHTML = '<p style="padding:24px">The map could not load. Check your connection and refresh the page.</p>';
+    return;
+  }
+
+  // ---- Zip centroids (approximate) — same lookup as the full map. ----
+  var ZIP_COORDS = {
+    '79901': [31.76, -106.49], '79902': [31.79, -106.48],
+    '79903': [31.77, -106.44], '79905': [31.77, -106.42],
+    '79907': [31.73, -106.43], '79912': [31.84, -106.58],
+    '79924': [31.92, -106.43], '79925': [31.78, -106.37],
+    '79928': [31.65, -106.27], '79930': [31.83, -106.46],
+    '79932': [31.88, -106.58], '79934': [31.95, -106.40],
+    '79936': [31.85, -106.35], '79938': [31.68, -106.30],
+    '77001': [29.76, -95.37], '10001': [40.71, -74.01]
+  };
+
+  // Brand color scale — same as the full map. Grey is not a data
+  // color; it means suppressed, by convention.
+  function colorFor(avg) {
+    if (avg < 3) { return '#2c1b14'; } // deep brown
+    if (avg < 5) { return '#4e2753'; } // deep purple
+    if (avg < 6.5) { return '#8a5aa6'; } // mid purple blend
+    if (avg < 8) { return '#d8b4fe'; } // light purple
+    return '#d4af37'; // gold
+  }
+
+  function radiusFor(n) {
+    if (n >= 100) { return 18; }
+    if (n >= 50) { return 15; }
+    return 10;
+  }
+
+  var map = L.map('heat-map-preview', {
+    scrollWheelZoom: false,
+    dragging: false
+  }).setView([31.76, -106.49], 11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  var layer = L.layerGroup().addTo(map);
+
+  function renderFromApi(data) {
+    layer.clearLayers();
+    var shown = (data.totals && data.totals.areasShown) || 0;
+    var suppressed = (data.totals && data.totals.areasSuppressed) || 0;
+    var total = (data.totals && data.totals.totalCheckIns) || 0;
+    var thresh = data.threshold || 10;
+
+    (data.zips || []).forEach(function (row) {
+      var coords = ZIP_COORDS[row.zip];
+      if (!coords) { return; } // counted in totals, not drawn
+      if (row.suppressed) {
+        L.circleMarker(coords, {
+          radius: 10, color: '#8a8a8a', weight: 2, fillColor: '#8a8a8a', fillOpacity: 0.55
+        }).bindPopup('<strong>Zip ' + row.zip + '</strong><br>All check-ins' +
+          '<br>Not enough data yet — fewer than ' + thresh + ' check-ins in this view.').addTo(layer);
+        return;
+      }
+      L.circleMarker(coords, {
+        radius: radiusFor(row.checkInCount), color: '#fdf5e6', weight: 1.5,
+        fillColor: colorFor(row.averageScore), fillOpacity: 0.85
+      }).bindPopup('<strong>Zip ' + row.zip + '</strong><br>All check-ins' +
+        '<br>Average: ' + Number(row.averageScore).toFixed(1) + ' / 10<br>' +
+        Number(row.checkInCount).toLocaleString() + ' check-ins').addTo(layer);
+    });
+
+    if (statsEl) {
+      var extra = suppressed ? ' · ' + suppressed + ' area(s) with too few check-ins to show' : '';
+      statsEl.textContent = 'Showing: All check-ins · ' + shown + ' areas · ' +
+        total.toLocaleString() + ' check-ins' + extra;
+    }
+  }
+
+  if (statsEl) { statsEl.textContent = 'Loading the live map…'; }
+  fetch(API_URL + '/api/heat-map?dimension=all&range=30d').then(function (resp) {
+    if (!resp.ok) { throw new Error('heat map failed: ' + resp.status); }
+    return resp.json();
+  }).then(function (data) {
+    renderFromApi(data);
+  }).catch(function () {
+    if (statsEl) { statsEl.textContent = 'The live map could not load. Check your connection and refresh the page.'; }
+  });
+})();

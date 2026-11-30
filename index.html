@@ -15,6 +15,7 @@
   <meta name="twitter:description" content="Coffee & Connections El Paso — a trauma-informed cafe for veterans, survivors, and students. Peer support over coffee.">
   <title>Coffee &amp; Connections El Paso — A Safe Place to Land</title>
   <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 </head>
 <body>
 <div class="page">
@@ -46,15 +47,36 @@
   <section class="sec" aria-labelledby="why-h">
     <div class="kicker">Why it matters</div>
     <h2 id="why-h">Before you slide, know this.</h2>
-    <p class="body"><strong>Anonymous means anonymous &mdash; no asterisks.</strong> Your identity is stripped before anything is aggregated. Every honest check-in feeds the Resilience Heat Map: the collective resilience of El Paso, Fort Bliss, and our college communities &mdash; catching people <em>before</em> crisis, not after.</p>
+    <p class="body"><strong>Anonymous means anonymous &mdash; no asterisks.</strong> Your identity is stripped before anything is aggregated. Every honest check-in feeds the <a href="heat-map.html">Resilience Heat Map</a>: the collective resilience of El Paso, Fort Bliss, and our college communities &mdash; catching people <em>before</em> crisis, not after.</p>
   </section>
 
   <section class="sec" aria-labelledby="ci-h" id="checkin">
     <div class="kicker">Resilience Check In</div>
     <h2 id="ci-h">How are you doing today?</h2>
-    <p class="body">One number. One honest moment. Your check-in feeds the Resilience Heat Map &mdash; anonymously, no asterisks.</p>
+    <p class="body">One number. One honest moment. Your check-in feeds the <a href="heat-map.html">Resilience Heat Map</a> &mdash; anonymously, no asterisks.</p>
     <div class="cta-row">
       <a class="btn btn-gold btn-big" href="checkin.html">Take the Resilience Check In</a>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="hm-h" id="heatmap">
+    <div class="kicker">Resilience Heat Map</div>
+    <h2 id="hm-h">See how El Paso is really doing.</h2>
+    <p class="body">Every check-in lands here &mdash; anonymously. This is the live picture of our communities, built from real check-ins. Grey means not enough voices yet &mdash; never a zero.</p>
+    <p class="hm-stats" id="hm-preview-stats" aria-live="polite"></p>
+    <div id="heat-map-preview" role="application" aria-label="Resilience Heat Map preview: circles show average check-in scores by zip code"></div>
+    <div class="legend" aria-label="Map legend">
+      <div class="legend-item"><span class="swatch" data-bucket="low"></span> 1&ndash;2 &middot; Struggling</div>
+      <div class="legend-item"><span class="swatch" data-bucket="lowmid"></span> 3&ndash;4</div>
+      <div class="legend-item"><span class="swatch" data-bucket="mid"></span> 5&ndash;6</div>
+      <div class="legend-item"><span class="swatch" data-bucket="highmid"></span> 7&ndash;8</div>
+      <div class="legend-item"><span class="swatch" data-bucket="high"></span> 9&ndash;10 &middot; Thriving</div>
+      <div class="legend-item"><span class="swatch" data-bucket="suppressed"></span> Not enough data yet</div>
+    </div>
+    <p class="body">Circle size reflects check-in volume. Color reflects the average score &mdash; 1 is struggling, 10 is thriving. Zip areas need 10 or more check-ins to show.</p>
+    <div class="cta-row">
+      <a class="btn btn-gold" href="heat-map.html">See the full map</a>
+      <a class="btn btn-ghost" href="checkin.html">Take the Resilience Check In</a>
     </div>
   </section>
 
@@ -76,7 +98,7 @@
   <section class="sec" aria-labelledby="sh-h" id="market">
     <div class="kicker" id="sh-h">Resilience Market</div>
     <div class="store-strip">
-      <p><strong>Complete the Check In, take 10% off</strong> Resilience Merchandise. Our thank-you for feeding the Heat Map.</p>
+      <p><strong>Complete the Check In, take 10% off</strong> Resilience Merchandise. Our thank-you for feeding the <a href="heat-map.html">Heat Map</a>.</p>
       <a class="btn btn-gold" href="market.html">Shop the Market</a>
     </div>
   </section>
@@ -105,6 +127,7 @@
   </footer>
 
 </div><!-- /.page -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
