@@ -5,6 +5,7 @@ const express = require('express');
 const { ObjectId } = require('mongodb');
 const { DISCOUNT_PERCENT, TAX_RATE_PERCENT } = require('../lib/codes');
 const { sendMail } = require('../lib/mailer');
+const { createPrintfulOrder } = require('../lib/printful');
 const { createPayment, SquarePaymentError } = require('../lib/square');
 const { optionalAuth } = require('../middleware/optionalAuth');
 const { requireAuth } = require('../middleware/requireAuth');
@@ -320,21 +321,35 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
       });
     }
 
-    // 7. Notify (Dec 6, 2026): seller + buyer emails. Best effort —
+    const orderId = inserted.insertedId.toString();
+    const orderTotal = dollars(totalCents);
+
+    // 7. Printful (Dec 6, 2026): create the Printful fulfillment
+    // order for this paid order. Runs BEFORE the emails so the
+    // seller email can say whether Printful took it or a human
+    // must fulfill it manually. Never fails the site order.
+    const printful = await createPrintfulOrder({
+      orderId,
+      items: pricedLines.map((line) => ({ sku: byId.get(line.productId.toString()).sku, quantity: line.quantity })),
+      recipient: { name: shippingAddress.name, street: shippingAddress.street, city: shippingAddress.city, state: shippingAddress.state, zip: shippingAddress.zip, email },
+    });
+
+    // 8. Notify (Dec 6, 2026): seller + buyer emails. Best effort —
     // the order is already paid and saved; mail never fails it.
     // The outcome is recorded on the order so a missed notification
     // shows in the admin list instead of going silent.
-    const orderId = inserted.insertedId.toString();
-    const orderTotal = dollars(totalCents);
     const itemLines = pricedLines.map((line) => `  - ${line.name} x${line.quantity} — $${line.price.toFixed(2)}`).join('\n');
     const shipTo = `${shippingAddress.name}\n${shippingAddress.street}\n${shippingAddress.city}, ${shippingAddress.state} ${shippingAddress.zip}`;
     const notifyTo = (process.env.ORDER_NOTIFY_TO || '').split(',').map((s) => s.trim()).filter(Boolean);
     const mail = { seller: 'not_configured', buyer: 'not_configured' };
+    const printfulLine = printful.status === 'created'
+      ? `Printful order created: ${printful.printfulOrderId || '(no id returned)'}`
+      : `Printful order NOT created (${printful.status}) — fulfill this order manually in Printful.`;
     if (notifyTo.length > 0) {
       const seller = await sendMail({
         to: notifyTo,
         subject: `New Resilience Market order ${orderId} — $${orderTotal.toFixed(2)}`,
-        text: `A new order just came in on connectionsep.com.\n\nOrder: ${orderId}\nTotal: $${orderTotal.toFixed(2)}${discountCode ? ` (code ${discountCode}, -$${dollars(discountCents).toFixed(2)})` : ''}\nSquare payment: ${payment.id}\nBuyer: ${email}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\nFulfill it in Printful, then mark it fulfilled in the admin orders list.`,
+        text: `A new order just came in on connectionsep.com.\n\nOrder: ${orderId}\nTotal: $${orderTotal.toFixed(2)}${discountCode ? ` (code ${discountCode}, -$${dollars(discountCents).toFixed(2)})` : ''}\nSquare payment: ${payment.id}\nBuyer: ${email}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\n${printfulLine}\nWhen it ships, mark the order fulfilled in the admin orders list.`,
       });
       mail.seller = seller.sent ? 'sent' : `failed:${seller.reason}`;
     }
@@ -347,13 +362,13 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
     try {
       await db.collection('orders').updateOne(
         { _id: inserted.insertedId },
-        { $set: { mail, updatedAt: new Date() } },
+        { $set: { mail, printful, updatedAt: new Date() } },
       );
     } catch (_mailErr) {
       // The order and the 201 response stand; the mail outcome is
       // in the server log below.
     }
-    console.log('[orders] notify', JSON.stringify({ orderId, seller: mail.seller, buyer: mail.buyer }));
+    console.log('[orders] notify', JSON.stringify({ orderId, seller: mail.seller, buyer: mail.buyer, printful: printful.status }));
 
     return res.status(201).json({
       id: inserted.insertedId.toString(),

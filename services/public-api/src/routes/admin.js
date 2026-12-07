@@ -205,6 +205,7 @@ router.get('/api/admin/orders', async (req, res, next) => {
         shippingAddress: doc.shippingAddress,
         email: doc.email || null,
         mail: doc.mail || null,
+        printful: doc.printful || null,
         status: doc.status,
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
