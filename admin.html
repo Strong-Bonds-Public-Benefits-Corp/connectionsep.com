@@ -36,6 +36,7 @@
       <th>Ship to</th>
       <th>Status</th>
       <th>Mail</th>
+      <th>Printful</th>
       <th>Square payment</th>
       <th></th>
     </tr>
@@ -83,6 +84,7 @@
       var addr = o.shippingAddress || {};
       var shipTo = [addr.name, addr.street, addr.city + ", " + addr.state + " " + addr.zip].filter(Boolean).join("<br>");
       var mail = o.mail ? ("seller: " + esc(o.mail.seller) + "<br>buyer: " + esc(o.mail.buyer)) : "—";
+      var printful = o.printful ? esc(o.printful.status) + (o.printful.printfulOrderId ? "<br>" + esc(o.printful.printfulOrderId) : "") : "—";
       var action = "";
       if (o.status === "paid") {
         action = '<button type="button" data-id="' + esc(o.id) + '" data-act="fulfilled">Mark fulfilled</button>';
@@ -96,6 +98,7 @@
         "<td>" + shipTo + "</td>" +
         "<td class=\"" + esc(o.status) + "\">" + esc(o.status) + "</td>" +
         "<td>" + mail + "</td>" +
+        "<td>" + printful + "</td>" +
         "<td>" + esc(o.squarePaymentId || "") + "</td>" +
         "<td>" + action + "</td>";
       tbody.appendChild(tr);
