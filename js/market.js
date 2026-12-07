@@ -45,6 +45,7 @@
   var cartDiscountRow = document.getElementById("cart-discount-row");
   var cartDiscountCodeEl = document.getElementById("cart-discount-code");
   var cartDiscountAmountEl = document.getElementById("cart-discount-amount");
+  var cartShippingAmountEl = document.getElementById("cart-shipping-amount");
   var cartTaxAmountEl = document.getElementById("cart-tax-amount");
   var cartTotalEl = document.getElementById("cart-total");
   var checkoutForm = document.getElementById("checkout-form");
@@ -87,11 +88,21 @@
      on this page ever creates one. */
   var STORED_CODE_KEY = "ccep_discount_code";
   /* El Paso sales tax (Nov 17, 2026): 8.25% on the discounted
-     subtotal. Mirrors the server (src/lib/codes.js TAX_RATE_PERCENT)
-     exactly — same rounding — so the total the shopper sees is the
-     total the server charges. Display-only: the server stays the
-     source of truth. */
+     subtotal plus shipping. Mirrors the server (src/lib/codes.js
+     TAX_RATE_PERCENT) exactly — same rounding — so the total the
+     shopper sees is the total the server charges. Display-only:
+     the server stays the source of truth. */
   var TAX_RATE_PERCENT = 8.25;
+  /* Flat-rate shipping (Dec 6, 2026 — Marylou's call, per the
+     pricing walkthrough RES-52 and Everest's Dec 6 spec): $9.95
+     per order when the PRE-DISCOUNT subtotal is under $75, free
+     at $75+. Mirrors the server (src/lib/codes.js
+     FLAT_SHIPPING_CENTS / FREE_SHIPPING_THRESHOLD_CENTS)
+     exactly — same rule — so the shipping line the shopper sees
+     is the shipping the server charges. Display-only: the server
+     stays the source of truth. */
+  var FLAT_SHIPPING_CENTS = 995;
+  var FREE_SHIPPING_THRESHOLD_CENTS = 7500;
   var products = [];          // from GET /api/products
   var byId = {};              // productId -> product
   var cart = {};              // productId -> quantity
@@ -447,8 +458,12 @@
     return Math.round((cartSubtotalCents() * discount.percent) / 100);
   }
 
+  function cartShippingCents() {
+    return cartSubtotalCents() < FREE_SHIPPING_THRESHOLD_CENTS ? FLAT_SHIPPING_CENTS : 0;
+  }
+
   function cartTaxCents() {
-    return Math.round(((cartSubtotalCents() - cartDiscountCents()) * TAX_RATE_PERCENT) / 100);
+    return Math.round(((cartSubtotalCents() - cartDiscountCents() + cartShippingCents()) * TAX_RATE_PERCENT) / 100);
   }
 
   function addToCart(id) {
@@ -528,9 +543,11 @@
       if (cartDiscountCodeEl) { cartDiscountCodeEl.textContent = discount.code; }
       if (cartDiscountAmountEl) { cartDiscountAmountEl.textContent = money(disc); }
     }
+    var ship = cartShippingCents();
+    if (cartShippingAmountEl) { cartShippingAmountEl.textContent = ship > 0 ? money(ship) : "FREE"; }
     var tax = cartTaxCents();
     if (cartTaxAmountEl) { cartTaxAmountEl.textContent = money(tax); }
-    if (cartTotalEl) { cartTotalEl.textContent = money(subtotal - disc + tax); }
+    if (cartTotalEl) { cartTotalEl.textContent = money(subtotal - disc + ship + tax); }
     refreshPlaceButton();
   }
 
@@ -545,7 +562,7 @@
     placeBtn.disabled = empty || cardFailed;
     placeBtn.textContent = empty
       ? "Your cart is empty"
-      : "Place order — " + money(cartSubtotalCents() - cartDiscountCents() + cartTaxCents());
+      : "Place order — " + money(cartSubtotalCents() - cartDiscountCents() + cartShippingCents() + cartTaxCents());
   }
 
   /* ---------------- Discount code ---------------- */
