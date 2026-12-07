@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const express = require('express');
 const { ObjectId } = require('mongodb');
-const { DISCOUNT_PERCENT, TAX_RATE_PERCENT } = require('../lib/codes');
+const { DISCOUNT_PERCENT, TAX_RATE_PERCENT, priceOrderCents } = require('../lib/codes');
 const { sendMail } = require('../lib/mailer');
 const { createPrintfulOrder } = require('../lib/printful');
 const { createPayment, SquarePaymentError } = require('../lib/square');
@@ -84,6 +84,7 @@ function publicOrder(doc) {
     subtotal: doc.subtotal,
     discountCode: doc.discountCode,
     discountAmount: doc.discountAmount,
+    shippingAmount: doc.shippingAmount,
     taxAmount: doc.taxAmount,
     taxRate: doc.taxRate,
     total: doc.total,
@@ -218,13 +219,18 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
       return res.status(503).json({ error: 'payments_not_configured', message: 'Card payments are not set up yet.' });
     }
 
-    // Sales tax (Nov 17, 2026): 8.25% El Paso, on the discounted
-    // subtotal, in integer cents. Square's store tax setting does
-    // not apply to API payments, so the charge must include it —
-    // otherwise the business owes it out of pocket at filing.
-    const taxableCents = subtotalCents - discountCents;
-    const taxCents = Math.round((taxableCents * TAX_RATE_PERCENT) / 100);
-    const totalCents = taxableCents + taxCents;
+    // Shipping + tax (Dec 6, 2026 — Marylou's call, per the
+    // pricing walkthrough RES-52 and Everest's Dec 6 spec):
+    // $9.95 flat when the PRE-DISCOUNT subtotal is under $75,
+    // free at $75+; the 10% discount applies to items only.
+    // Sales tax is 8.25% on the discounted subtotal PLUS
+    // shipping (Texas taxes delivery when the goods are
+    // taxable). Square's store tax setting does not apply to
+    // API payments, so the charge must include it — otherwise
+    // the business owes it out of pocket at filing. All in
+    // integer cents; the formula lives in lib/codes.js
+    // (priceOrderCents) so it is testable without an order.
+    const { shippingCents, taxCents, totalCents } = priceOrderCents(subtotalCents, discountCents);
     if (totalCents <= 0) {
       return res.status(400).json({ error: 'validation_error', details: ['Order total must be greater than zero.'] });
     }
@@ -303,6 +309,7 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
         subtotal: dollars(subtotalCents),
         discountCode,
         discountAmount: dollars(discountCents),
+        shippingAmount: dollars(shippingCents),
         taxAmount: dollars(taxCents),
         taxRate: TAX_RATE_PERCENT,
         total: dollars(totalCents),
@@ -340,6 +347,10 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
     // shows in the admin list instead of going silent.
     const itemLines = pricedLines.map((line) => `  - ${line.name} x${line.quantity} — $${line.price.toFixed(2)}`).join('\n');
     const shipTo = `${shippingAddress.name}\n${shippingAddress.street}\n${shippingAddress.city}, ${shippingAddress.state} ${shippingAddress.zip}`;
+    // Full money breakdown, so the seller can reconcile the
+    // charge at a glance and the buyer can see what they paid
+    // for shipping and tax.
+    const breakdown = `Subtotal: $${dollars(subtotalCents).toFixed(2)}${discountCode ? `\nDiscount (${discountCode}): -$${dollars(discountCents).toFixed(2)}` : ''}\nShipping: ${shippingCents > 0 ? `$${dollars(shippingCents).toFixed(2)}` : 'FREE'}\nTax (8.25%): $${dollars(taxCents).toFixed(2)}\nTotal: $${orderTotal.toFixed(2)}`;
     const notifyTo = (process.env.ORDER_NOTIFY_TO || '').split(',').map((s) => s.trim()).filter(Boolean);
     const mail = { seller: 'not_configured', buyer: 'not_configured' };
     const printfulLine = printful.status === 'created'
@@ -353,14 +364,14 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
       const seller = await sendMail({
         to: notifyTo,
         subject: `New Resilience Market order ${orderId} — $${orderTotal.toFixed(2)}`,
-        text: `A new order just came in on connectionsep.com.\n\nOrder: ${orderId}\nTotal: $${orderTotal.toFixed(2)}${discountCode ? ` (code ${discountCode}, -$${dollars(discountCents).toFixed(2)})` : ''}\nSquare payment: ${payment.id}\nBuyer: ${email}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\n${printfulLine}\nWhen it ships, mark the order fulfilled in the admin orders list.`,
+        text: `A new order just came in on connectionsep.com.\n\nOrder: ${orderId}\n${breakdown}\nSquare payment: ${payment.id}\nBuyer: ${email}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\n${printfulLine}\nWhen it ships, mark the order fulfilled in the admin orders list.`,
       });
       mail.seller = seller.sent ? 'sent' : `failed:${seller.reason}`;
     }
     const buyer = await sendMail({
       to: email,
       subject: `Your Coffee & Connections order ${orderId} is confirmed`,
-      text: `Thank you — your order is confirmed and paid.\n\nOrder: ${orderId}\nTotal: $${orderTotal.toFixed(2)}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\nYour order is made to order and ships after you order. If anything looks wrong, reply to this email.`,
+      text: `Thank you — your order is confirmed and paid.\n\nOrder: ${orderId}\n${breakdown}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\nYour order is made to order and ships after you order. If anything looks wrong, reply to this email.`,
     });
     mail.buyer = buyer.sent ? 'sent' : `failed:${buyer.reason}`;
     try {
@@ -377,6 +388,7 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
     return res.status(201).json({
       id: inserted.insertedId.toString(),
       total: dollars(totalCents),
+      shippingAmount: dollars(shippingCents),
       taxAmount: dollars(taxCents),
       status: 'paid',
       squarePaymentId: payment.id,

@@ -40,6 +40,31 @@ const DISCOUNT_PERCENT = 10;
 // are dues, not taxable goods, so this rate applies to orders only.
 const TAX_RATE_PERCENT = 8.25;
 
+// Flat-rate shipping (Dec 6, 2026 — Marylou's call, per the
+// pricing walkthrough RES-52 and Everest's Dec 6 spec): $9.95
+// per order when the PRE-DISCOUNT subtotal is under $75, free
+// at $75+. The 10% check-in discount applies to items only,
+// never to shipping. Texas taxes delivery when the goods are
+// taxable, so the tax is on (discounted subtotal + shipping).
+// If shipping ever changes, this is the one place it changes
+// server-side — market.js mirrors the rule for display only.
+const FLAT_SHIPPING_CENTS = 995;
+const FREE_SHIPPING_THRESHOLD_CENTS = 7500;
+
+// Order pricing, in integer cents. subtotalCents is the
+// pre-discount items subtotal; discountCents is the 10%
+// check-in discount (0 without a code). Returns the shipping,
+// tax and total the orders endpoint charges. Kept as a pure
+// function so the math is testable without placing an order.
+function priceOrderCents(subtotalCents, discountCents) {
+  const shippingCents = subtotalCents < FREE_SHIPPING_THRESHOLD_CENTS
+    ? FLAT_SHIPPING_CENTS
+    : 0;
+  const taxableCents = subtotalCents - discountCents;
+  const taxCents = Math.round(((taxableCents + shippingCents) * TAX_RATE_PERCENT) / 100);
+  return { shippingCents, taxCents, totalCents: taxableCents + shippingCents + taxCents };
+}
+
 function generateDiscountCode() {
   const bytes = crypto.randomBytes(CODE_RANDOM_LENGTH);
   let suffix = '';
@@ -86,6 +111,9 @@ module.exports = {
   CODE_TTL_DAYS,
   DISCOUNT_PERCENT,
   TAX_RATE_PERCENT,
+  FLAT_SHIPPING_CENTS,
+  FREE_SHIPPING_THRESHOLD_CENTS,
+  priceOrderCents,
   generateDiscountCode,
   mintDiscountCode,
 };
