@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders — Coffee &amp; Connections (admin)</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 24px; color: #222; }
+  h1 { font-size: 20px; }
+  p, label { font-size: 14px; }
+  input, button { font-size: 14px; padding: 6px 8px; }
+  table { border-collapse: collapse; margin-top: 16px; font-size: 13px; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f2f2f2; }
+  .paid { color: #9a6b00; font-weight: bold; }
+  .fulfilled { color: #1a7a1a; font-weight: bold; }
+  .failed { color: #b00020; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Resilience Market — orders</h1>
+<p>Admin only. Enter the seed secret (the same one used for product seeding). It is kept in this page's memory only — it is never saved anywhere.</p>
+<p>
+  <label>Seed secret <input id="secret" type="password" autocomplete="off"></label>
+  <button id="load" type="button">Load orders</button>
+</p>
+<p id="status"></p>
+<table id="orders" hidden>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Order</th>
+      <th>Items</th>
+      <th>Total</th>
+      <th>Buyer</th>
+      <th>Ship to</th>
+      <th>Status</th>
+      <th>Mail</th>
+      <th>Square payment</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody id="orders-body"></tbody>
+</table>
+<script>
+(function () {
+  "use strict";
+  var API = "https://ccep-public-api.onrender.com";
+  var secret = "";
+  var statusEl = document.getElementById("status");
+  var table = document.getElementById("orders");
+  var tbody = document.getElementById("orders-body");
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function setStatus(msg) { statusEl.textContent = msg; }
+
+  function loadOrders() {
+    secret = document.getElementById("secret").value;
+    if (!secret) { setStatus("Enter the seed secret first."); return; }
+    setStatus("Loading…");
+    fetch(API + "/api/admin/orders", { headers: { "x-seed-secret": secret } })
+      .then(function (r) { return r.json().then(function (data) { return { status: r.status, data: data }; }); })
+      .then(function (out) {
+        if (out.status === 401) { setStatus("Wrong secret — check it and try again."); return; }
+        if (out.status === 503) { setStatus("Admin access is not configured on the API yet."); return; }
+        if (out.status !== 200) { setStatus("Could not load orders (" + out.status + ")."); return; }
+        render(out.data.orders || []);
+        setStatus((out.data.count || 0) + " order(s). Newest first.");
+      })
+      .catch(function () { setStatus("Could not reach the API. Check your connection and try again."); });
+  }
+
+  function render(orders) {
+    tbody.innerHTML = "";
+    table.hidden = false;
+    orders.forEach(function (o) {
+      var tr = document.createElement("tr");
+      var items = (o.items || []).map(function (i) { return esc(i.name) + " x" + i.quantity; }).join("<br>");
+      var addr = o.shippingAddress || {};
+      var shipTo = [addr.name, addr.street, addr.city + ", " + addr.state + " " + addr.zip].filter(Boolean).join("<br>");
+      var mail = o.mail ? ("seller: " + esc(o.mail.seller) + "<br>buyer: " + esc(o.mail.buyer)) : "—";
+      var action = "";
+      if (o.status === "paid") {
+        action = '<button type="button" data-id="' + esc(o.id) + '" data-act="fulfilled">Mark fulfilled</button>';
+      }
+      tr.innerHTML =
+        "<td>" + esc(o.createdAt ? new Date(o.createdAt).toLocaleString() : "") + "</td>" +
+        "<td>" + esc(o.id) + "</td>" +
+        "<td>" + items + "</td>" +
+        "<td>$" + esc(Number(o.total || 0).toFixed(2)) + "</td>" +
+        "<td>" + esc(o.email || "") + "</td>" +
+        "<td>" + shipTo + "</td>" +
+        "<td class=\"" + esc(o.status) + "\">" + esc(o.status) + "</td>" +
+        "<td>" + mail + "</td>" +
+        "<td>" + esc(o.squarePaymentId || "") + "</td>" +
+        "<td>" + action + "</td>";
+      tbody.appendChild(tr);
+    });
+    tbody.querySelectorAll("button[data-act]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        btn.disabled = true;
+        fetch(API + "/api/admin/orders/" + encodeURIComponent(btn.getAttribute("data-id")), {
+          method: "PATCH",
+          headers: { "x-seed-secret": secret, "Content-Type": "application/json" },
+          body: JSON.stringify({ status: btn.getAttribute("data-act") })
+        })
+          .then(function (r) { return r.json().then(function (data) { return { status: r.status, data: data }; }); })
+          .then(function (out) {
+            if (out.status === 200) { setStatus("Order marked fulfilled."); loadOrders(); }
+            else { setStatus("Could not update (" + out.status + ")."); btn.disabled = false; }
+          })
+          .catch(function () { setStatus("Could not reach the API."); btn.disabled = false; });
+      });
+    });
+  }
+
+  document.getElementById("load").addEventListener("click", loadOrders);
+})();
+</script>
+</body>
+</html>

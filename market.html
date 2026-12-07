@@ -97,6 +97,15 @@
     <form id="checkout-form" novalidate>
       <div class="form-grid">
         <div class="field">
+          <label for="buyer-name">Full name <span class="req">*</span></label>
+          <input id="buyer-name" name="name" type="text" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="buyer-email">Email <span class="req">*</span></label>
+          <input id="buyer-email" name="email" type="email" autocomplete="email" required>
+          <p class="field-note">For your order confirmation — nothing else.</p>
+        </div>
+        <div class="field">
           <label for="ship-street">Street address <span class="req">*</span></label>
           <input id="ship-street" name="street" type="text" autocomplete="street-address" required>
         </div>

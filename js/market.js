@@ -52,6 +52,8 @@
   var shipCity = document.getElementById("ship-city");
   var shipState = document.getElementById("ship-state");
   var shipZip = document.getElementById("ship-zip");
+  var buyerName = document.getElementById("buyer-name");
+  var buyerEmail = document.getElementById("buyer-email");
   var zipError = document.getElementById("zip-error");
   var discountInput = document.getElementById("discount-code");
   var discountRemove = document.getElementById("discount-remove");
@@ -887,6 +889,15 @@
         }
         return;
       }
+      var buyerNameValue = (buyerName.value || "").trim();
+      var buyerEmailValue = (buyerEmail.value || "").trim();
+      if (!buyerNameValue || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmailValue)) {
+        if (checkoutError) {
+          checkoutError.textContent = "Add your full name and an email for your order confirmation.";
+          checkoutError.hidden = false;
+        }
+        return;
+      }
       var street = (shipStreet.value || "").trim();
       var city = (shipCity.value || "").trim();
       var state = (shipState.value || "").trim();
@@ -936,7 +947,8 @@
         items: cartItems().map(function (line) {
           return { productId: line.product._id, quantity: line.quantity };
         }),
-        shippingAddress: { street: street, city: city, state: state, zip: (shipZip.value || "").trim() }
+        email: buyerEmailValue,
+        shippingAddress: { name: buyerNameValue, street: street, city: city, state: state, zip: (shipZip.value || "").trim() }
       };
       if (discount) { body.discountCode = discount.code; }
 
