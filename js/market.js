@@ -30,6 +30,12 @@
 (function () {
   "use strict";
 
+  /* Checkout pause (Tony, Dec 6, 2026): orders are paused until
+     fulfillment works — a paid order must never sit unfulfilled
+     again. Set to false when the fulfillment path (seller
+     notification + Printful order) is live and tested. */
+  var CHECKOUT_PAUSED = true;
+
   var grid = document.getElementById("product-grid");
   var statusBox = document.getElementById("market-status");
   var cartEmpty = document.getElementById("cart-empty");
@@ -528,6 +534,11 @@
 
   function refreshPlaceButton() {
     if (!placeBtn) { return; }
+    if (CHECKOUT_PAUSED) {
+      placeBtn.disabled = true;
+      placeBtn.textContent = "Checkout paused";
+      return;
+    }
     var empty = cartItems().length === 0;
     placeBtn.disabled = empty || cardFailed;
     placeBtn.textContent = empty
@@ -824,6 +835,9 @@
         " Please try a different card.";
     }
     if (r.status === 503) {
+      if (r.data && r.data.error === "checkout_paused") {
+        return "Checkout is paused while we fix order fulfillment — your card was not charged. Check back soon.";
+      }
       return "Card payments aren't set up yet. Please try again later — your card was not charged.";
     }
     if (r.status === 502) {
@@ -859,6 +873,13 @@
     checkoutForm.addEventListener("submit", function (ev) {
       ev.preventDefault();
       if (checkoutError) { checkoutError.hidden = true; }
+      if (CHECKOUT_PAUSED) {
+        if (checkoutError) {
+          checkoutError.textContent = "Checkout is paused while we fix order fulfillment — your card was not charged. Check back soon.";
+          checkoutError.hidden = false;
+        }
+        return;
+      }
       if (cartItems().length === 0) {
         if (checkoutError) {
           checkoutError.textContent = "Your cart is empty. Add something from the market first.";

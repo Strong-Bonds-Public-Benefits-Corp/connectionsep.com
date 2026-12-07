@@ -43,7 +43,7 @@
   </header>
 
   <div class="live-banner" role="note">
-    <strong>Checkout is live.</strong> Orders are made to order and ship after you order — every purchase funds the mission. Prices come from the live catalog below.
+    <strong>Checkout is paused.</strong> We're fixing order fulfillment so every order ships — check back soon. You can still browse the catalog below.
   </div>
 
   <!-- Products render from GET /api/products — the catalog in
@@ -131,7 +131,7 @@
         <p class="field-note">Your card is tokenized by Square — the number never touches our servers.</p>
       </div>
       <p class="field-error" id="checkout-error" hidden></p>
-      <button type="submit" class="btn btn-gold btn-big" id="place-order">Your cart is empty</button>
+      <button type="submit" class="btn btn-gold btn-big" id="place-order" disabled>Checkout paused</button>
     </form>
 
     <div id="order-success" hidden>
