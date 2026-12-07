@@ -43,6 +43,7 @@ async function main() {
     locationId: config.squareLocationId,
     environment: config.squareEnvironment,
   };
+  app.locals.checkoutPaused = config.checkoutPaused;
 
   const server = app.listen(config.port, () => {
     console.log(`ccep-public-api listening on port ${config.port}`);

@@ -52,10 +52,16 @@ function loadConfig(env) {
     );
   }
 
+  // Checkout pause (Tony, Dec 6, 2026): CHECKOUT_PAUSED=false re-opens
+  // checkout. Fail closed — unset means paused, so a fresh deploy
+  // never silently takes money the store cannot fulfill.
+  const checkoutPaused = (env.CHECKOUT_PAUSED || '').trim().toLowerCase() !== 'false';
+
   return {
     publicDbUri,
     port,
     jwtSecret,
+    checkoutPaused,
     squareAccessToken,
     squareLocationId,
     squareEnvironment,

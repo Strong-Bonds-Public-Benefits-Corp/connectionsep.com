@@ -98,6 +98,12 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
   let consumedCode = null;
 
   try {
+    // Checkout pause (Tony, Dec 6, 2026): refuse new orders until
+    // fulfillment works. Before any validation or charge, so no
+    // money moves while paused.
+    if (req.app.locals.checkoutPaused) {
+      return res.status(503).json({ error: 'checkout_paused', message: 'Checkout is paused while we fix order fulfillment. Your card was not charged.' });
+    }
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return res.status(400).json({ error: 'validation_error', details: ['Request body must be a JSON object.'] });
