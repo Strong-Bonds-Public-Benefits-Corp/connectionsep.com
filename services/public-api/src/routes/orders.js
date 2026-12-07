@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const { ObjectId } = require('mongodb');
 const { DISCOUNT_PERCENT, TAX_RATE_PERCENT } = require('../lib/codes');
+const { sendMail } = require('../lib/mailer');
 const { createPayment, SquarePaymentError } = require('../lib/square');
 const { optionalAuth } = require('../middleware/optionalAuth');
 const { requireAuth } = require('../middleware/requireAuth');
@@ -60,6 +61,7 @@ const { requireAuth } = require('../middleware/requireAuth');
 const router = express.Router();
 
 const ZIP_RE = /^\d{5}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_LINES = 50;
 const MAX_QUANTITY = 99;
 
@@ -86,6 +88,7 @@ function publicOrder(doc) {
     total: doc.total,
     squarePaymentId: doc.squarePaymentId,
     shippingAddress: doc.shippingAddress,
+    email: doc.email || null,
     status: doc.status,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
@@ -136,7 +139,7 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
     if (!address || typeof address !== 'object' || Array.isArray(address)) {
       errors.push('shippingAddress is required.');
     } else {
-      for (const field of ['street', 'city', 'state']) {
+      for (const field of ['name', 'street', 'city', 'state']) {
         const value = typeof address[field] === 'string' ? address[field].trim() : '';
         if (value.length === 0) {
           errors.push(`shippingAddress.${field} is required.`);
@@ -148,6 +151,10 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
         errors.push('shippingAddress.zip must be a 5-digit ZIP code.');
       }
       shippingAddress.zip = zip;
+    }
+    const email = typeof body.email === 'string' ? body.email.trim() : '';
+    if (!EMAIL_RE.test(email)) {
+      errors.push('email is required (for your order confirmation).');
     }
     const discountCode = typeof body.discountCode === 'string' && body.discountCode.trim() !== ''
       ? body.discountCode.trim().toUpperCase()
@@ -300,6 +307,7 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
         total: dollars(totalCents),
         squarePaymentId: payment.id,
         shippingAddress,
+        email,
         status: 'paid',
         createdAt: now,
         updatedAt: now,
@@ -311,6 +319,41 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
         squarePaymentId: payment.id,
       });
     }
+
+    // 7. Notify (Dec 6, 2026): seller + buyer emails. Best effort —
+    // the order is already paid and saved; mail never fails it.
+    // The outcome is recorded on the order so a missed notification
+    // shows in the admin list instead of going silent.
+    const orderId = inserted.insertedId.toString();
+    const orderTotal = dollars(totalCents);
+    const itemLines = pricedLines.map((line) => `  - ${line.name} x${line.quantity} — $${line.price.toFixed(2)}`).join('\n');
+    const shipTo = `${shippingAddress.name}\n${shippingAddress.street}\n${shippingAddress.city}, ${shippingAddress.state} ${shippingAddress.zip}`;
+    const notifyTo = (process.env.ORDER_NOTIFY_TO || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const mail = { seller: 'not_configured', buyer: 'not_configured' };
+    if (notifyTo.length > 0) {
+      const seller = await sendMail({
+        to: notifyTo,
+        subject: `New Resilience Market order ${orderId} — $${orderTotal.toFixed(2)}`,
+        text: `A new order just came in on connectionsep.com.\n\nOrder: ${orderId}\nTotal: $${orderTotal.toFixed(2)}${discountCode ? ` (code ${discountCode}, -$${dollars(discountCents).toFixed(2)})` : ''}\nSquare payment: ${payment.id}\nBuyer: ${email}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\nFulfill it in Printful, then mark it fulfilled in the admin orders list.`,
+      });
+      mail.seller = seller.sent ? 'sent' : `failed:${seller.reason}`;
+    }
+    const buyer = await sendMail({
+      to: email,
+      subject: `Your Coffee & Connections order ${orderId} is confirmed`,
+      text: `Thank you — your order is confirmed and paid.\n\nOrder: ${orderId}\nTotal: $${orderTotal.toFixed(2)}\n\nItems:\n${itemLines}\n\nShip to:\n${shipTo}\n\nYour order is made to order and ships after you order. If anything looks wrong, reply to this email.`,
+    });
+    mail.buyer = buyer.sent ? 'sent' : `failed:${buyer.reason}`;
+    try {
+      await db.collection('orders').updateOne(
+        { _id: inserted.insertedId },
+        { $set: { mail, updatedAt: new Date() } },
+      );
+    } catch (_mailErr) {
+      // The order and the 201 response stand; the mail outcome is
+      // in the server log below.
+    }
+    console.log('[orders] notify', JSON.stringify({ orderId, seller: mail.seller, buyer: mail.buyer }));
 
     return res.status(201).json({
       id: inserted.insertedId.toString(),

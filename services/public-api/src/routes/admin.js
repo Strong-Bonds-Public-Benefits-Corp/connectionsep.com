@@ -2,6 +2,7 @@
 
 const express = require('express');
 const crypto = require('node:crypto');
+const { ObjectId } = require('mongodb');
 
 /**
  * admin.js — admin-only endpoints for the public API.
@@ -202,11 +203,56 @@ router.get('/api/admin/orders', async (req, res, next) => {
         total: doc.total,
         squarePaymentId: doc.squarePaymentId,
         shippingAddress: doc.shippingAddress,
+        email: doc.email || null,
+        mail: doc.mail || null,
         status: doc.status,
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
       })),
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// PATCH /api/admin/orders/:id — change an order's status (Tony, Dec 6,
+// 2026: the "mark fulfilled" action for the admin orders list).
+// Same x-seed-secret auth. Allowed statuses only; anything else is
+// a 400. Returns 404 when the order id is unknown.
+router.patch('/api/admin/orders/:id', async (req, res, next) => {
+  try {
+    const seedSecret = (process.env.SEED_SECRET || '').trim();
+    if (!seedSecret) {
+      return res.status(503).json({
+        error: 'seed_not_configured',
+        message: 'Admin access is not configured on this service.',
+      });
+    }
+    if (!secretMatches(req.headers['x-seed-secret'], seedSecret)) {
+      return res.status(401).json({
+        error: 'unauthorized',
+        message: 'A valid seed secret is required.',
+      });
+    }
+    const allowed = ['paid', 'fulfilled', 'refunded', 'cancelled'];
+    const status = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
+    if (!allowed.includes(status)) {
+      return res.status(400).json({
+        error: 'validation_error',
+        details: [`status must be one of: ${allowed.join(', ')}.`],
+      });
+    }
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'not_found', message: 'No order with that id.' });
+    }
+    const result = await req.app.locals.db.collection('orders').updateOne(
+      { _id: new ObjectId(req.params.id) },
+      { $set: { status, updatedAt: new Date() } },
+    );
+    if (result.matchedCount === 0) {
+      return res.status(404).json({ error: 'not_found', message: 'No order with that id.' });
+    }
+    return res.json({ id: req.params.id, status });
   } catch (err) {
     return next(err);
   }
