@@ -344,7 +344,11 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
     const mail = { seller: 'not_configured', buyer: 'not_configured' };
     const printfulLine = printful.status === 'created'
       ? `Printful order created: ${printful.printfulOrderId || '(no id returned)'}`
-      : `Printful order NOT created (${printful.status}) — fulfill this order manually in Printful.`;
+      : printful.status === 'created_draft'
+        ? `Printful order created as a DRAFT: ${printful.printfulOrderId} — confirm it in Printful to start fulfillment.`
+        : printful.status.startsWith('created_')
+          ? `Printful order created (${printful.status}): ${printful.printfulOrderId} — check it in Printful.`
+          : `Printful order NOT created (${printful.status}) — fulfill this order manually in Printful.`;
     if (notifyTo.length > 0) {
       const seller = await sendMail({
         to: notifyTo,
