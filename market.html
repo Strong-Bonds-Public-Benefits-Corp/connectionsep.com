@@ -42,10 +42,6 @@
     </div>
   </header>
 
-  <div class="live-banner" role="note">
-    <strong>Checkout is paused.</strong> We're fixing order fulfillment so every order ships — check back soon. You can still browse the catalog below.
-  </div>
-
   <!-- Products render from GET /api/products — the catalog in
        the database is the single source of truth. No prices
        are hard-coded on this page. -->
@@ -140,7 +136,7 @@
         <p class="field-note">Your card is tokenized by Square — the number never touches our servers.</p>
       </div>
       <p class="field-error" id="checkout-error" hidden></p>
-      <button type="submit" class="btn btn-gold btn-big" id="place-order" disabled>Checkout paused</button>
+      <button type="submit" class="btn btn-gold btn-big" id="place-order" disabled>Your cart is empty</button>
     </form>
 
     <div id="order-success" hidden>

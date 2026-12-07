@@ -34,7 +34,7 @@
      fulfillment works — a paid order must never sit unfulfilled
      again. Set to false when the fulfillment path (seller
      notification + Printful order) is live and tested. */
-  var CHECKOUT_PAUSED = true;
+  var CHECKOUT_PAUSED = false;
 
   var grid = document.getElementById("product-grid");
   var statusBox = document.getElementById("market-status");
