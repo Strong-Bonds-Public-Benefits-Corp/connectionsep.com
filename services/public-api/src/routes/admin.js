@@ -19,6 +19,15 @@ const crypto = require('node:crypto');
  * answers 503 `seed_not_configured` (fail closed). The secret is
  * never logged. Compared in constant time.
  *
+ * GET /api/admin/orders — list every order in the `orders`
+ * collection, newest first (Tony, Dec 6, 2026: added so a paid
+ * order can never sit unseen again — the Nov 17 hat order was
+ * only in this collection and nobody looked). Same
+ * `x-seed-secret` auth as seed-products. Returns count + orders
+ * with line items, totals, Square payment id, shipping address,
+ * status and timestamps. No query filters in v01; the list is
+ * small and the caller filters.
+ *
  * Body: a single product document object, or an array of product
  * documents. Each document needs a non-empty name, a finite price
  * greater than 0 in dollars, a unique non-empty sku, and an
@@ -153,6 +162,51 @@ router.post('/api/admin/seed-products', async (req, res, next) => {
     }
 
     return res.json({ inserted, updated, unchanged, results });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/api/admin/orders', async (req, res, next) => {
+  try {
+    const seedSecret = (process.env.SEED_SECRET || '').trim();
+    if (!seedSecret) {
+      return res.status(503).json({
+        error: 'seed_not_configured',
+        message: 'Admin access is not configured on this service.',
+      });
+    }
+    if (!secretMatches(req.headers['x-seed-secret'], seedSecret)) {
+      return res.status(401).json({
+        error: 'unauthorized',
+        message: 'A valid seed secret is required.',
+      });
+    }
+    const db = req.app.locals.db;
+    const docs = await db.collection('orders').find({}).sort({ createdAt: -1 }).toArray();
+    return res.json({
+      count: docs.length,
+      orders: docs.map((doc) => ({
+        id: doc._id.toString(),
+        items: (doc.items || []).map((item) => ({
+          ...(item.productId ? { productId: item.productId.toString() } : {}),
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+        })),
+        subtotal: doc.subtotal,
+        discountCode: doc.discountCode || null,
+        discountAmount: doc.discountAmount,
+        taxAmount: doc.taxAmount,
+        taxRate: doc.taxRate,
+        total: doc.total,
+        squarePaymentId: doc.squarePaymentId,
+        shippingAddress: doc.shippingAddress,
+        status: doc.status,
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+      })),
+    });
   } catch (err) {
     return next(err);
   }
