@@ -1,0 +1,15 @@
+[
+  {
+    "available": true,
+    "category": "Drinkware",
+    "imageUrl": "assets/products/thats-a-latte-cup/thats-a-latte-cup-2.png",
+    "name": "That's A Latte Cup",
+    "price": 13.5,
+    "sku": "cup-thats-a-latte",
+    "description": "12 oz white ceramic mug; 4 in H x 3.6 in diameter; BPA- and lead-free; dishwasher and microwave-safe; classic cone shape; glossy ceramic finish; product sourced from China, decorated in the US; made on demand.",
+    "images": [
+      "assets/products/thats-a-latte-cup/thats-a-latte-cup-2.png",
+      "assets/products/thats-a-latte-cup/thats-a-latte-cup-1.jpg"
+    ]
+  }
+]
