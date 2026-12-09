@@ -26,6 +26,10 @@
    through every photo of the product at its natural aspect
    ratio. If a product document has no `images` array (old
    data), the pop-out falls back to the single imageUrl.
+   Category filter: buttons built from the live catalog's
+   `category` field (Dec 8, 2026 — six categories); the choice
+   lives in the URL hash (#category=Apparel) so a collection
+   is a link — market.html#category=Holiday opens Holiday.
    ============================================================ */
 (function () {
   "use strict";
@@ -171,6 +175,12 @@
           name: splitName(p.name).base,
           description: p.description,
           imageUrl: p.imageUrl,
+          /* The product's collection (Dec 8, 2026 categories:
+             Apparel, Stickers, Home & Kitchen, Drinkware,
+             Bags & Carry, Holiday). Every variant of a product
+             carries the same category; "Merch" is the fallback
+             for documents seeded before categories existed. */
+          category: p.category || "Merch",
           /* Every photo of the item (seed order, card photo
              first); null when the document predates `images`. */
           images: (Array.isArray(p.images) && p.images.length) ? p.images.slice() : null,
@@ -183,6 +193,7 @@
       if (!g.images && Array.isArray(p.images) && p.images.length) { g.images = p.images.slice(); }
       if (!g.imageUrl && p.imageUrl) { g.imageUrl = p.imageUrl; }
       if (!g.description && p.description) { g.description = p.description; }
+      if ((!g.category || g.category === "Merch") && p.category) { g.category = p.category; }
     });
     return groups;
   }
@@ -287,9 +298,76 @@
     else if (ev.key === "ArrowRight") { stepLightbox(1); }
   });
 
+  /* ---------------- Category filter ----------------
+     Buttons are built from the categories actually in the
+     live catalog (in CATEGORY_ORDER; any new category a
+     future seed adds shows up at the end), so a category
+     with no products never offers an empty view. Picking
+     one filters the cards below; the choice also lands in
+     the URL hash (#category=Apparel) so a collection is a
+     link — market.html#category=Holiday opens the Holiday
+     collection directly. "All products" clears it. */
+  var CATEGORY_ORDER = ["Apparel", "Stickers", "Home & Kitchen", "Drinkware", "Bags & Carry", "Holiday"];
+  var activeCategory = "All";
+  var filterBar = document.getElementById("category-filter");
+  var countLine = document.getElementById("category-count");
+
+  function readCategoryHash() {
+    var m = /(?:^|&)category=([^&]*)/.exec((window.location.hash || "").slice(1));
+    if (!m) { return "All"; }
+    try { return decodeURIComponent(m[1]) || "All"; }
+    catch (e) { return "All"; }
+  }
+
+  function setCategoryHash(cat) {
+    if (!window.history || !window.history.replaceState) { return; }
+    var hash = (cat && cat !== "All") ? "#category=" + encodeURIComponent(cat) : "";
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + hash);
+  }
+
+  function markActiveButton() {
+    if (!filterBar) { return; }
+    var btns = filterBar.querySelectorAll("button");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute("aria-pressed", btns[i].getAttribute("data-category") === activeCategory ? "true" : "false");
+    }
+  }
+
+  function buildFilterButtons(groups) {
+    if (!filterBar) { return; }
+    var present = {};
+    groups.forEach(function (g) { present[g.category || "Merch"] = true; });
+    var cats = CATEGORY_ORDER.filter(function (c) { return present[c]; });
+    Object.keys(present).sort().forEach(function (c) {
+      if (CATEGORY_ORDER.indexOf(c) < 0) { cats.push(c); }
+    });
+    var wanted = readCategoryHash();
+    activeCategory = (wanted === "All" || cats.indexOf(wanted) >= 0) ? wanted : "All";
+    filterBar.innerHTML = "";
+    ["All"].concat(cats).forEach(function (cat) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "auth-tab";
+      btn.setAttribute("data-category", cat);
+      btn.setAttribute("aria-pressed", cat === activeCategory ? "true" : "false");
+      btn.textContent = cat === "All" ? "All products" : cat;
+      btn.addEventListener("click", function () {
+        activeCategory = cat;
+        setCategoryHash(cat);
+        markActiveButton();
+        renderProducts();
+      });
+      filterBar.appendChild(btn);
+    });
+  }
+
   function renderProducts() {
     grid.innerHTML = "";
     var groups = groupProducts(products);
+    var totalGroups = groups.length;
+    if (activeCategory !== "All") {
+      groups = groups.filter(function (g) { return (g.category || "Merch") === activeCategory; });
+    }
     /* Marylou (Nov 18, 2026): the Resilience Hoodie is the first
        thing a shopper sees on the Resilience Market. FEATURED_FIRST
        lists group keys (the imageUrl folder slug) to pin to the
@@ -308,10 +386,18 @@
       groups = ordered;
     }
     if (groups.length === 0) {
-      setStatus("The market is empty right now — products are being added. Check back soon.");
+      setStatus(activeCategory !== "All"
+        ? "Nothing in " + activeCategory + " right now — try another category."
+        : "The market is empty right now — products are being added. Check back soon.");
+      if (countLine) { countLine.textContent = ""; }
       return;
     }
     setStatus("");
+    if (countLine) {
+      countLine.textContent = activeCategory === "All"
+        ? totalGroups + " products"
+        : "Showing " + groups.length + " of " + totalGroups + " products — " + activeCategory;
+    }
     groups.forEach(function (g) {
       var article = document.createElement("article");
       article.className = "product";
@@ -416,6 +502,7 @@
       /* Drop cart lines for products that are gone. */
       Object.keys(cart).forEach(function (id) { if (!byId[id]) { delete cart[id]; } });
       saveCart();
+      buildFilterButtons(groupProducts(products));
       renderProducts();
       renderCart();
     }).catch(function () {
