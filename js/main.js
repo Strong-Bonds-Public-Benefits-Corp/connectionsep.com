@@ -543,3 +543,46 @@ var API_URL = 'https://ccep-public-api.onrender.com';
     if (statsEl) { statsEl.textContent = 'The live map could not load. Check your connection and refresh the page.'; }
   });
 })();
+
+/* Mobile nav (hamburger): under 560px the nav links hide (see main.css)
+   and this button opens them as a dropdown. Shared file, many pages —
+   bail quietly if this page has no nav toggle. */
+(function () {
+  'use strict';
+
+  function init() {
+    var toggle = document.querySelector('.nav-toggle');
+    var nav = document.querySelector('.nav');
+    if (!toggle || !nav) { return; }
+
+    function setOpen(open) {
+      nav.classList.toggle('nav-open', open);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    }
+
+    toggle.addEventListener('click', function () {
+      setOpen(!nav.classList.contains('nav-open'));
+    });
+
+    // Close the menu when a nav link is tapped.
+    var links = nav.querySelectorAll('.navlinks a');
+    Array.prototype.forEach.call(links, function (link) {
+      link.addEventListener('click', function () { setOpen(false); });
+    });
+
+    // Close on Escape.
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && nav.classList.contains('nav-open')) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

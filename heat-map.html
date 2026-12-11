@@ -14,7 +14,7 @@
   <meta name="twitter:title" content="Resilience Heat Map — Coffee &amp; Connections El Paso">
   <meta name="twitter:description" content="The Resilience Heat Map — a living picture of how El Paso, Fort Bliss, and our college communities are really doing, built from anonymous check-ins.">
   <title>Resilience Heat Map — Coffee &amp; Connections El Paso</title>
-  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/main.css?v=20261210">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 </head>
 <body>
@@ -22,7 +22,8 @@
 
   <nav class="nav" aria-label="Main navigation">
     <div class="brand">Coffee &amp; Connections<small>El Paso</small></div>
-    <div class="navlinks" role="list">
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="navlinks" aria-label="Open menu"><span></span><span></span><span></span></button>
+    <div class="navlinks" id="navlinks" role="list">
       <a href="index.html" role="listitem">Home</a>
       <a href="our-story.html" role="listitem">Our Story</a>
       <a href="checkin.html" role="listitem">Check In</a>
@@ -134,6 +135,6 @@
 
 </div><!-- /.page -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="js/main.js"></script>
+<script src="js/main.js?v=20261210"></script>
 </body>
 </html>
