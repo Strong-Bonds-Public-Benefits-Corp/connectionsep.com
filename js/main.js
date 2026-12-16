@@ -53,11 +53,13 @@ var ZipCoords = (function () {
 
   var loaded = null;
   var loading = null;
+  // Capture now: document.currentScript is null later, when
+  // ready() runs from a fetch callback.
+  var scriptSrc = (document.currentScript && document.currentScript.src) || '';
 
   function datasetUrl() {
-    var script = document.currentScript;
-    if (script && script.src) {
-      return script.src.replace(/js\/main\.js.*$/, 'data/zip-centroids.json');
+    if (scriptSrc) {
+      return scriptSrc.replace(/js\/main\.js.*$/, 'data/zip-centroids.json');
     }
     return 'data/zip-centroids.json';
   }
@@ -389,7 +391,7 @@ var ZipCoords = (function () {
     return 10;
   }
 
-  var map = L.map('heat-map').setView([31.76, -106.49], 11);
+  var map = L.map('heat-map').setView([31.74, -106.42], 11);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -546,7 +548,7 @@ var ZipCoords = (function () {
   var map = L.map('heat-map-preview', {
     scrollWheelZoom: false,
     dragging: false
-  }).setView([31.76, -106.49], 11);
+  }).setView([31.74, -106.42], 11);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
