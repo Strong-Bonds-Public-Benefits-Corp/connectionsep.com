@@ -16,6 +16,78 @@
    whole file: check-ins POST here, the Heat Map GETs here. */
 var API_URL = 'https://ccep-public-api.onrender.com';
 
+/* ============================================================
+   Nationwide ZIP -> map-pin lookup (shared by both heat maps):
+   - data/zip-centroids.json holds internal points for 33,791
+     ZIP Code Tabulation Areas from the U.S. Census Bureau's
+     2024 Gazetteer file (public domain). It is lazy-loaded
+     only when a heat map block runs, so other pages never
+     download it.
+   - The small table below is an instant fallback for the
+     El Paso area (and a few known ZIPs the Census ZCTA file
+     does not carry, e.g. 77001) if the dataset fails to load.
+   - A ZIP found in neither is counted in the totals but not
+     drawn — same behavior as before.
+   ============================================================ */
+var ZipCoords = (function () {
+  'use strict';
+
+  var ZIP_COORDS = {
+    '79901': [31.76, -106.49], '79902': [31.79, -106.48],
+    '79903': [31.77, -106.44], '79905': [31.77, -106.42],
+    '79907': [31.73, -106.43], '79912': [31.84, -106.58],
+    '79924': [31.92, -106.43], '79925': [31.78, -106.37],
+    '79928': [31.65, -106.27], '79930': [31.83, -106.46],
+    '79932': [31.88, -106.58], '79934': [31.95, -106.40],
+    '79936': [31.85, -106.35], '79938': [31.68, -106.30],
+    '79904': [31.86, -106.42], '79906': [31.82, -106.43],
+    '79908': [31.83, -106.43], '79911': [31.89, -106.56],
+    '79915': [31.72, -106.37], '79922': [31.82, -106.57],
+    '79927': [31.66, -106.31], '79935': [31.78, -106.33],
+    '79937': [31.79, -106.34], '79821': [32.00, -106.60],
+    '79835': [31.92, -106.60], '79836': [31.59, -106.22],
+    '79838': [31.51, -106.15], '79849': [31.59, -106.27],
+    '79853': [31.45, -106.09], '88063': [31.80, -106.58],
+    '77001': [29.76, -95.37], '10001': [40.71, -74.01]
+  };
+
+  var loaded = null;
+  var loading = null;
+
+  function datasetUrl() {
+    var script = document.currentScript;
+    if (script && script.src) {
+      return script.src.replace(/js\/main\.js.*$/, 'data/zip-centroids.json');
+    }
+    return 'data/zip-centroids.json';
+  }
+
+  // Fetch the nationwide dataset once; resolves either way so
+  // the map still renders (fallback table) if the fetch fails.
+  function ready(callback) {
+    if (loaded) { callback(); return; }
+    if (!loading) {
+      loading = fetch(datasetUrl()).then(function (resp) {
+        if (!resp.ok) { throw new Error('zip dataset failed: ' + resp.status); }
+        return resp.json();
+      }).then(function (data) {
+        loaded = data || {};
+      }).catch(function () {
+        loaded = {};
+      });
+    }
+    loading.then(callback);
+  }
+
+  function lookup(zip) {
+    if (ZIP_COORDS[zip]) { return ZIP_COORDS[zip]; }
+    if (loaded && loaded[zip]) { return loaded[zip]; }
+    return null;
+  }
+
+  return { ready: ready, lookup: lookup };
+})();
+
 (function () {
   'use strict';
 
@@ -260,9 +332,10 @@ var API_URL = 'https://ccep-public-api.onrender.com';
      5+. Below that, the area shows grey ("not enough data
      yet"). Name / alias / email never enter the pipeline;
      birth year arrives only as an age band.
-   - ZIP_COORDS below is only a zip -> map-pin lookup (the API
-     returns no coordinates). A zip the API returns with no
-     entry here is counted in the totals but not drawn.
+   - ZipCoords (top of file) is the zip -> map-pin lookup (the
+     API returns no coordinates): a nationwide Census dataset,
+     lazy-loaded. A zip found nowhere is counted in the totals
+     but not drawn.
    ============================================================ */
 (function () {
   'use strict';
@@ -284,25 +357,7 @@ var API_URL = 'https://ccep-public-api.onrender.com';
     return;
   }
 
-  // ---- Zip centroids (approximate) for the map pins. ----
-  var ZIP_COORDS = {
-    '79901': [31.76, -106.49], '79902': [31.79, -106.48],
-    '79903': [31.77, -106.44], '79905': [31.77, -106.42],
-    '79907': [31.73, -106.43], '79912': [31.84, -106.58],
-    '79924': [31.92, -106.43], '79925': [31.78, -106.37],
-    '79928': [31.65, -106.27], '79930': [31.83, -106.46],
-    '79932': [31.88, -106.58], '79934': [31.95, -106.40],
-    '79936': [31.85, -106.35], '79938': [31.68, -106.30],
-    '79904': [31.86, -106.42], '79906': [31.82, -106.43],
-    '79908': [31.83, -106.43], '79911': [31.89, -106.56],
-    '79915': [31.72, -106.37], '79922': [31.82, -106.57],
-    '79927': [31.66, -106.31], '79935': [31.78, -106.33],
-    '79937': [31.79, -106.34], '79821': [32.00, -106.60],
-    '79835': [31.92, -106.60], '79836': [31.59, -106.22],
-    '79838': [31.51, -106.15], '79849': [31.59, -106.27],
-    '79853': [31.45, -106.09], '88063': [31.80, -106.58],
-    '77001': [29.76, -95.37], '10001': [40.71, -74.01]
-  };
+  // ZIP pins: shared nationwide lookup (ZipCoords, top of file).
 
   // ---- Dimension values (match the check-in form options) ----
   var VALUES = {
@@ -359,7 +414,7 @@ var API_URL = 'https://ccep-public-api.onrender.com';
     var lens = (f.dim === 'all') ? 'All check-ins' : f.val;
 
     (data.zips || []).forEach(function (row) {
-      var coords = ZIP_COORDS[row.zip];
+      var coords = ZipCoords.lookup(row.zip);
       if (!coords) { return; } // counted in totals, not drawn
       if (row.suppressed) {
         L.circleMarker(coords, {
@@ -393,7 +448,7 @@ var API_URL = 'https://ccep-public-api.onrender.com';
       if (!resp.ok) { throw new Error('heat map failed: ' + resp.status); }
       return resp.json();
     }).then(function (data) {
-      renderFromApi(data);
+      ZipCoords.ready(function () { renderFromApi(data); });
       if (rangeLabel) {
         var rangeText = (currentRange === 'all') ? 'all time' : 'last ' + currentRange.replace('d', ' days');
         rangeLabel.textContent = 'Showing: ' + rangeText + '.';
@@ -470,25 +525,7 @@ var API_URL = 'https://ccep-public-api.onrender.com';
     return;
   }
 
-  // ---- Zip centroids (approximate) — same lookup as the full map. ----
-  var ZIP_COORDS = {
-    '79901': [31.76, -106.49], '79902': [31.79, -106.48],
-    '79903': [31.77, -106.44], '79905': [31.77, -106.42],
-    '79907': [31.73, -106.43], '79912': [31.84, -106.58],
-    '79924': [31.92, -106.43], '79925': [31.78, -106.37],
-    '79928': [31.65, -106.27], '79930': [31.83, -106.46],
-    '79932': [31.88, -106.58], '79934': [31.95, -106.40],
-    '79936': [31.85, -106.35], '79938': [31.68, -106.30],
-    '79904': [31.86, -106.42], '79906': [31.82, -106.43],
-    '79908': [31.83, -106.43], '79911': [31.89, -106.56],
-    '79915': [31.72, -106.37], '79922': [31.82, -106.57],
-    '79927': [31.66, -106.31], '79935': [31.78, -106.33],
-    '79937': [31.79, -106.34], '79821': [32.00, -106.60],
-    '79835': [31.92, -106.60], '79836': [31.59, -106.22],
-    '79838': [31.51, -106.15], '79849': [31.59, -106.27],
-    '79853': [31.45, -106.09], '88063': [31.80, -106.58],
-    '77001': [29.76, -95.37], '10001': [40.71, -74.01]
-  };
+  // ZIP pins: shared nationwide lookup (ZipCoords, top of file).
 
   // Brand color scale — same as the full map. Grey is not a data
   // color; it means suppressed, by convention.
@@ -525,7 +562,7 @@ var API_URL = 'https://ccep-public-api.onrender.com';
     var thresh = data.threshold || 10;
 
     (data.zips || []).forEach(function (row) {
-      var coords = ZIP_COORDS[row.zip];
+      var coords = ZipCoords.lookup(row.zip);
       if (!coords) { return; } // counted in totals, not drawn
       if (row.suppressed) {
         L.circleMarker(coords, {
@@ -554,7 +591,7 @@ var API_URL = 'https://ccep-public-api.onrender.com';
     if (!resp.ok) { throw new Error('heat map failed: ' + resp.status); }
     return resp.json();
   }).then(function (data) {
-    renderFromApi(data);
+    ZipCoords.ready(function () { renderFromApi(data); });
   }).catch(function () {
     if (statsEl) { statsEl.textContent = 'The live map could not load. Check your connection and refresh the page.'; }
   });
