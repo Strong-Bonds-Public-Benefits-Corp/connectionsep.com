@@ -50,8 +50,8 @@ function corsMiddleware(req, res, next) {
   if (origin && isAllowedOrigin(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Seed-Secret');
   }
   if (req.method === 'OPTIONS') {
     res.status(204).end();
@@ -77,7 +77,7 @@ function createApp() {
       service: 'ccep-public-api',
       version: SERVICE_VERSION,
       status: 'ok',
-      endpoints: ['POST /api/check-ins', 'GET /api/heat-map', 'POST /api/discount-codes/validate', 'GET /api/products', 'GET /api/products/:id', 'GET /api/menu', 'GET /api/menu/:id', 'POST /api/accounts', 'POST /api/auth/login', 'GET /api/accounts/me', 'POST /api/contact-messages', 'POST /api/club-members', 'GET /api/club-members/me', 'POST /api/orders', 'GET /api/orders', 'POST /api/admin/seed-products', 'GET /health'],
+      endpoints: ['POST /api/check-ins', 'GET /api/heat-map', 'POST /api/discount-codes/validate', 'GET /api/products', 'GET /api/products/:id', 'GET /api/menu', 'GET /api/menu/:id', 'POST /api/accounts', 'POST /api/auth/login', 'GET /api/accounts/me', 'POST /api/contact-messages', 'POST /api/club-members', 'GET /api/club-members/me', 'POST /api/orders', 'GET /api/orders', 'POST /api/admin/seed-products', 'POST /api/admin/printful/sync-mapping', 'POST /api/admin/orders/:id/retry-printful', 'GET /health'],
     });
   });
 

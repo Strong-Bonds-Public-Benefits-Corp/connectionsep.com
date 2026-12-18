@@ -3,6 +3,7 @@
 const express = require('express');
 const crypto = require('node:crypto');
 const { ObjectId } = require('mongodb');
+const { resolveVariantId, syncPrintfulMapping, createPrintfulOrder } = require('../lib/printful');
 
 /**
  * admin.js — admin-only endpoints for the public API.
@@ -140,10 +141,18 @@ router.post('/api/admin/seed-products', async (req, res, next) => {
     const results = [];
     for (const doc of docs) {
       const { _id, ...fields } = doc; // never trust an _id from the caller
+      const existing = await products.findOne({ sku: doc.sku });
+      // A renamed/repriced product may no longer match its cached
+      // Printful variant — clear the cache so it re-matches below
+      // instead of silently fulfilling the wrong variant.
+      const staleMapping = existing && existing.printfulSyncVariantId
+        && !fields.printfulSyncVariantId
+        && (existing.name !== doc.name || existing.price !== doc.price);
       const result = await products.updateOne(
         { sku: doc.sku },
         {
           $set: { ...fields, available: fields.available !== false, updatedAt: now },
+          ...(staleMapping ? { $unset: { printfulSyncVariantId: '', printfulSyncProductId: '', printfulMapSource: '', printfulMappedAt: '' } } : {}),
           $setOnInsert: { createdAt: now },
         },
         { upsert: true },
@@ -159,7 +168,21 @@ router.post('/api/admin/seed-products', async (req, res, next) => {
         unchanged += 1;
         action = 'unchanged';
       }
-      results.push({ sku: doc.sku, action });
+      // Map to Printful NOW, at add time (Tony, Dec 18, 2026) —
+      // a product is not done until it is mapped or flagged.
+      // Best effort: seeding never fails because Printful is down;
+      // order-time auto-match is the backstop.
+      let printfulMapping = 'not_configured';
+      const apiKey = (process.env.PRINTFUL_API_KEY || '').trim();
+      if (apiKey) {
+        const stored = await products.findOne({ sku: doc.sku });
+        const resolved = await resolveVariantId({ db, product: stored, apiKey })
+          .catch(() => ({ error: 'catalog_unavailable' }));
+        printfulMapping = resolved.variantId
+          ? `mapped:${resolved.source}`
+          : (resolved.error || 'unmapped');
+      }
+      results.push({ sku: doc.sku, action, printfulMapping });
     }
 
     return res.json({ inserted, updated, unchanged, results });
@@ -254,6 +277,86 @@ router.patch('/api/admin/orders/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'not_found', message: 'No order with that id.' });
     }
     return res.json({ id: req.params.id, status });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+function requireSeedSecret(req, res) {
+  const seedSecret = (process.env.SEED_SECRET || '').trim();
+  if (!seedSecret) {
+    res.status(503).json({ error: 'seed_not_configured', message: 'Admin access is not configured on this service.' });
+    return false;
+  }
+  if (!secretMatches(req.headers['x-seed-secret'], seedSecret)) {
+    res.status(401).json({ error: 'unauthorized', message: 'A valid seed secret is required.' });
+    return false;
+  }
+  return true;
+}
+
+// POST /api/admin/printful/sync-mapping — map every available
+// product to its Printful sync variant (auto-match, cached in
+// Mongo) and return the mapped/unmapped/ambiguous report. Run
+// after adding products in Square/Printful and on a schedule;
+// order-time auto-match covers anything missed. Same seed-secret
+// auth. Creates NO Printful orders and charges nothing.
+router.post('/api/admin/printful/sync-mapping', async (req, res, next) => {
+  try {
+    if (!requireSeedSecret(req, res)) return undefined;
+    const apiKey = (process.env.PRINTFUL_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(503).json({ error: 'printful_not_configured', message: 'PRINTFUL_API_KEY is not set on this service.' });
+    }
+    const report = await syncPrintfulMapping({ db: req.app.locals.db, apiKey });
+    return res.json(report);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/admin/orders/:id/retry-printful — create the Printful
+// order for a paid site order whose first attempt was unmapped /
+// ambiguous / failed (e.g. the Dec 17, 2026 order). Refuses when a
+// Printful order already exists, so it cannot double-fulfill.
+// Same seed-secret auth. This DOES create a real Printful order —
+// run it only on Tony's say-so for a specific order.
+router.post('/api/admin/orders/:id/retry-printful', async (req, res, next) => {
+  try {
+    if (!requireSeedSecret(req, res)) return undefined;
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ error: 'not_found', message: 'No order with that id.' });
+    }
+    const db = req.app.locals.db;
+    const order = await db.collection('orders').findOne({ _id: new ObjectId(req.params.id) });
+    if (!order) {
+      return res.status(404).json({ error: 'not_found', message: 'No order with that id.' });
+    }
+    if (order.printful && order.printful.printfulOrderId) {
+      return res.status(409).json({ error: 'already_created', printful: order.printful });
+    }
+    const items = [];
+    for (const item of order.items || []) {
+      const product = item.productId
+        ? await db.collection('products').findOne({ _id: item.productId })
+        : null;
+      if (!product) {
+        return res.status(400).json({ error: 'validation_error', details: [`order item "${item.name}" has no product record to map.`] });
+      }
+      items.push({ sku: product.sku, name: product.name, price: product.price, printfulSyncVariantId: product.printfulSyncVariantId || null, quantity: item.quantity });
+    }
+    const addr = order.shippingAddress || {};
+    const printful = await createPrintfulOrder({
+      orderId: order._id.toString(),
+      db,
+      items,
+      recipient: { name: addr.name, street: addr.street, city: addr.city, state: addr.state, zip: addr.zip, email: order.email },
+    });
+    await db.collection('orders').updateOne(
+      { _id: order._id },
+      { $set: { printful, updatedAt: new Date() } },
+    );
+    return res.json({ id: order._id.toString(), printful });
   } catch (err) {
     return next(err);
   }

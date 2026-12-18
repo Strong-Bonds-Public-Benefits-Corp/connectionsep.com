@@ -37,6 +37,13 @@ const { ObjectId } = require('mongodb');
  */
 const router = express.Router();
 
+/* Printful mapping fields are internal fulfillment data — never
+ * expose them on the public catalog. */
+function publicProduct(doc) {
+  const { printfulSyncVariantId, printfulSyncProductId, printfulMapSource, printfulMappedAt, ...rest } = doc;
+  return rest;
+}
+
 function availableFilter() {
   return { available: { $ne: false } };
 }
@@ -48,7 +55,7 @@ router.get('/api/products', async (req, res, next) => {
       .find(availableFilter())
       .sort({ name: 1 })
       .toArray();
-    return res.json({ products: items });
+    return res.json({ products: items.map(publicProduct) });
   } catch (err) {
     return next(err);
   }
@@ -67,7 +74,7 @@ router.get('/api/products/:id', async (req, res, next) => {
     if (!item) {
       return res.status(404).json({ error: 'not_found', message: 'No such product.' });
     }
-    return res.json(item);
+    return res.json(publicProduct(item));
   } catch (err) {
     return next(err);
   }

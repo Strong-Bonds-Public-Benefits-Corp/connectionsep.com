@@ -337,7 +337,11 @@ router.post('/api/orders', optionalAuth, async (req, res, next) => {
     // must fulfill it manually. Never fails the site order.
     const printful = await createPrintfulOrder({
       orderId,
-      items: pricedLines.map((line) => ({ sku: byId.get(line.productId.toString()).sku, quantity: line.quantity })),
+      db,
+      items: pricedLines.map((line) => {
+        const product = byId.get(line.productId.toString());
+        return { sku: product.sku, name: product.name, price: product.price, printfulSyncVariantId: product.printfulSyncVariantId || null, quantity: line.quantity };
+      }),
       recipient: { name: shippingAddress.name, street: shippingAddress.street, city: shippingAddress.city, state: shippingAddress.state, zip: shippingAddress.zip, email },
     });
 

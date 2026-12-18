@@ -6,7 +6,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongodb": "^6.12.0"
   },
-  "description": "Public API for connectionsep.com — Resilience Check In and Resilience Heat Map (Monday-critical scaffold). Reads/writes the public database (strong-bonds-public) only. Never touches the Vault.",
+  "description": "Public API for connectionsep.com \u2014 Resilience Check In and Resilience Heat Map (Monday-critical scaffold). Reads/writes the public database (strong-bonds-public) only. Never touches the Vault.",
   "engines": {
     "node": ">=20"
   },
@@ -16,7 +16,7 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "test": "node test/rate-limit.test.js"
+    "test": "node test/rate-limit.test.js && node test/printful-mapping.test.js"
   },
   "version": "0.1.0"
 }

@@ -391,3 +391,26 @@ test-cluster `PUBLIC_DB_URI` and was not run here.
   done (Render runs as `public-backend` since Nov 17 12:19); the
   bookings endpoint still needs its decision. Rate limiting
   landed Nov 17 (see Assumption #8).
+
+## Printful auto-mapping (Dec 18, 2026)
+
+Orders were not seamless because SKU -> Printful sync variant mapping
+was a hand-maintained `PRINTFUL_VARIANT_MAP` env JSON covering only
+the Resilience Hoodie; every later product was unmapped at order time
+(Dec 17, 2026: `unmapped:coping-tee-m`, paid but not fulfilled).
+Mapping now self-heals server-side where `PRINTFUL_API_KEY` lives
+(`src/lib/printful.js`): cached `printfulSyncVariantId` on the product
+doc -> legacy env map -> deterministic auto-match against the live
+Printful sync catalog (normalized name + variant label + retail-price
+tiebreak; ambiguous/no match is recorded and emailed, never guessed),
+cached in Mongo so future orders are instant. Auto-match runs at seed
+time (`POST /api/admin/seed-products` response carries
+`printfulMapping` per sku), at order time, and on demand via
+`POST /api/admin/printful/sync-mapping` (seed-secret auth; returns
+mapped/unmapped/ambiguous report; creates no orders). The duplicate
+$40 hoodie sync product 491833815 is excluded from matching
+(`PRINTFUL_EXCLUDED_SYNC_PRODUCT_IDS` adds more).
+`POST /api/admin/orders/:id/retry-printful` creates the Printful order
+for a paid order whose first attempt failed; it refuses if one already
+exists and is run only on Tony's say-so for a specific order.
+Tests: `node test/printful-mapping.test.js` (14 checks, stubbed).
