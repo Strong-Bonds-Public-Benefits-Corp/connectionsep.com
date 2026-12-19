@@ -218,12 +218,15 @@ async function fetchSyncCatalog(apiKey, fetchImpl = fetch, { force = false } = {
       catalog.push({
         syncProductId: syncProduct.id,
         name: syncProduct.name,
+        thumbnailUrl: syncProduct.thumbnail_url || null,
         variants: (result.sync_variants || []).map((v) => ({
           id: v.id,
           name: v.name,
           sku: v.sku || null,
           retailPrice: v.retail_price != null ? Number(v.retail_price) : null,
           ignored: Boolean(v.ignored),
+          previewUrl: ((v.files || []).find((f) => f.type === 'preview') || {}).preview_url
+            || ((v.files || []).find((f) => f.type === 'preview') || {}).url || null,
         })),
       });
     }

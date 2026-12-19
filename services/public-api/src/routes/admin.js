@@ -3,7 +3,7 @@
 const express = require('express');
 const crypto = require('node:crypto');
 const { ObjectId } = require('mongodb');
-const { resolveVariantId, syncPrintfulMapping, createPrintfulOrder } = require('../lib/printful');
+const { resolveVariantId, syncPrintfulMapping, createPrintfulOrder, fetchSyncCatalog } = require('../lib/printful');
 
 /**
  * admin.js — admin-only endpoints for the public API.
@@ -294,6 +294,29 @@ function requireSeedSecret(req, res) {
   }
   return true;
 }
+
+// GET /api/admin/printful/sync-catalog?q=<text> — read the Printful
+// sync catalog (names, thumbnails, variant previews) so a new Square
+// item's images/mapping can be verified before seeding it into the
+// market (Dec 18, 2026, Right Mindset Gym Bag). Same seed-secret
+// auth. Read-only; creates nothing.
+router.get('/api/admin/printful/sync-catalog', async (req, res, next) => {
+  try {
+    if (!requireSeedSecret(req, res)) return undefined;
+    const apiKey = (process.env.PRINTFUL_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(503).json({ error: 'printful_not_configured', message: 'PRINTFUL_API_KEY is not set on this service.' });
+    }
+    const catalog = await fetchSyncCatalog(apiKey, fetch, { force: true });
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const items = q
+      ? catalog.filter((p) => p.name.toLowerCase().includes(q))
+      : catalog;
+    return res.json({ total: catalog.length, matched: items.length, items });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // POST /api/admin/printful/sync-mapping — map every available
 // product to its Printful sync variant (auto-match, cached in
