@@ -152,5 +152,10 @@ function fakeDb(products) {
       { id: 922, name: 'Splash Radius Twill Bib Apron / Splash Radius Twill Bib Apron / Duck Brown', retailPrice: 37 } ] }];
     assert.strictEqual(matchProduct({ sku: 'ab', name: 'Splash Radius Twill Bib Apron \u2014 Brown', price: 37 }, cat).variantId, 921);
   });
+  await check('inch-mark dimension variant (Bells 3x4)', () => {
+    const cat = [{ syncProductId: 494858887, name: 'All the Bells and Coffee Stickers', variants: [
+      { id: 931, name: 'All the Bells and Coffee Stickers / 3\u2033\u00d74\u2033', retailPrice: 2.5 } ] }];
+    assert.strictEqual(matchProduct({ sku: 'b', name: 'All the Bells and Coffee Stickers \u2014 3x4 in', price: 2.5 }, cat).variantId, 931);
+  });
   console.log(`\n${passed} checks passed`);
 })().catch((err) => { console.error(err); process.exit(1); });

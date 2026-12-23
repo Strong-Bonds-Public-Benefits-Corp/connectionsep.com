@@ -72,7 +72,7 @@ function normalizeText(value) {
     .toLowerCase()
     .replace(/[®™©]/g, ' ')
     .replace(/&/g, ' and ')
-    .replace(/[×x](?=\d)/g, 'x') // dimension separator, keep the x
+    .replace(/(\d)[″"”]?\s*[×x]\s*(\d)/g, '$1x$2') // 3"×4" -> 3x4 dimension token
     .replace(/[″"”]/g, ' in ')
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9.]+/g, ' ')
