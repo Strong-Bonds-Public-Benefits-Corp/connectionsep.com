@@ -149,7 +149,18 @@ function matchProduct(product, catalog, excluded = excludedSyncProductIds()) {
 
     for (const variant of syncProduct.variants || []) {
       if (variant.ignored) continue;
-      const vTokens = variantLabelTokens(variant.name);
+      // Printful variant names now repeat the product name:
+      // "Die-cut stickers / 4x4", "Tough Case for iPhone / iPhone 14",
+      // even doubled for the apron. Strip sync-name tokens (multiset,
+      // repeatedly) so the remaining tokens are the true label; this
+      // also makes exact-label scoring distinguish "iPhone 14" from
+      // "iPhone 14 Plus" and apron "Brown" from "Duck Brown".
+      let vTokens = variantLabelTokens(variant.name);
+      const syncSeq = tokens(syncProduct.name);
+      while (syncSeq.length > 0 && vTokens.length > syncSeq.length
+          && syncSeq.every((t, i) => vTokens[i] === t)) {
+        vTokens = vTokens.slice(syncSeq.length);
+      }
       let score = nameScore;
       if (labelTokens.length > 0) {
         // Every market label token (size, color word, dimension)
@@ -157,7 +168,10 @@ function matchProduct(product, catalog, excluded = excludedSyncProductIds()) {
         // on the Printful side (e.g. a color the market name does
         // not carry) keep it a candidate but create ambiguity if
         // several colors share the size — correctly not guessed.
-        if (!labelTokens.every((t) => vTokens.includes(t))) continue;
+        // Market "4 in" (square sticker) = Printful "4x4" dimension token.
+        const labelOk = labelTokens.every((t) => vTokens.includes(t)
+          || (/^\d+(\.\d+)?$/.test(t) && vTokens.includes(`${t}x${t}`)));
+        if (!labelOk) continue;
         score += 40;
         if (vTokens.length === labelTokens.length) score += 10; // exact label
       } else if ((syncProduct.variants || []).length === 1) {
@@ -210,8 +224,15 @@ async function fetchSyncCatalog(apiKey, fetchImpl = fetch, { force = false } = {
   async function worker() {
     while (queue.length > 0) {
       const item = queue.shift();
-      const res = await fetchImpl(`${PRINTFUL_API}/sync/products/${item.id}`, { headers });
-      if (!res.ok) continue;
+      let res = null;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        res = await fetchImpl(`${PRINTFUL_API}/sync/products/${item.id}`, { headers });
+        if (res.ok) break;
+        // Printful rate-limits bursts (429); silently dropping the
+        // product made mapped counts flap run to run (Dec 22, 2026).
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      }
+      if (!res || !res.ok) continue;
       const data = await res.json().catch(() => ({}));
       const result = data.result || {};
       const syncProduct = result.sync_product || item;
@@ -231,7 +252,7 @@ async function fetchSyncCatalog(apiKey, fetchImpl = fetch, { force = false } = {
       });
     }
   }
-  await Promise.all(Array.from({ length: Math.min(5, Math.max(1, list.length)) }, worker));
+  await Promise.all(Array.from({ length: Math.min(2, Math.max(1, list.length)) }, worker));
   catalogCache = { at: Date.now(), catalog };
   return catalog;
 }

@@ -132,5 +132,25 @@ function fakeDb(products) {
     // catalog cache from previous test serves the match attempt
     assert.strictEqual(r.status, 'ambiguous:coping-tee-m'); assert.strictEqual(r.attempted, false);
   });
+  await check('product-name prefix in variant + square dimension (Die-cut 4 in = 4x4)', () => {
+    const cat = [{ syncProductId: 491415755, name: 'Die-cut stickers', variants: [
+      { id: 901, name: 'Die-cut stickers / 4\u2033\u00d74\u2033', retailPrice: 6.5 },
+      { id: 902, name: 'Die-cut stickers / 5\u2033\u00d75\u2033', retailPrice: 7 } ] }];
+    assert.strictEqual(matchProduct({ sku: 'd4', name: 'Die-cut stickers \u2014 4 in', price: 6.5 }, cat).variantId, 901);
+  });
+  await check('iPhone model exact beats Plus/Pro supersets', () => {
+    const cat = [{ syncProductId: 511814344, name: 'Tough Case for iPhone\u00ae', variants: [
+      { id: 911, name: 'Tough Case for iPhone\u00ae / iPhone 14', retailPrice: 25 },
+      { id: 912, name: 'Tough Case for iPhone\u00ae / iPhone 14 Plus', retailPrice: 25 },
+      { id: 913, name: 'Tough Case for iPhone\u00ae / iPhone 14 Pro Max', retailPrice: 25 } ] }];
+    assert.strictEqual(matchProduct({ sku: 'c14', name: 'Tough Case for iPhone\u00ae \u2014 iPhone 14', price: 25 }, cat).variantId, 911);
+    assert.strictEqual(matchProduct({ sku: 'c14pm', name: 'Tough Case for iPhone\u00ae \u2014 iPhone 14 Pro Max', price: 25 }, cat).variantId, 913);
+  });
+  await check('apron Brown exact beats Duck Brown (doubled prefix)', () => {
+    const cat = [{ syncProductId: 400, name: 'Splash Radius Twill Bib Apron', variants: [
+      { id: 921, name: 'Splash Radius Twill Bib Apron / Splash Radius Twill Bib Apron / Brown', retailPrice: 37 },
+      { id: 922, name: 'Splash Radius Twill Bib Apron / Splash Radius Twill Bib Apron / Duck Brown', retailPrice: 37 } ] }];
+    assert.strictEqual(matchProduct({ sku: 'ab', name: 'Splash Radius Twill Bib Apron \u2014 Brown', price: 37 }, cat).variantId, 921);
+  });
   console.log(`\n${passed} checks passed`);
 })().catch((err) => { console.error(err); process.exit(1); });
